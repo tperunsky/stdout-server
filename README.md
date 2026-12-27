@@ -87,7 +87,7 @@ Environment variables:
 - `MAX_SESSION_ID_LENGTH` default: `128`
 - `MAX_CONNECTIONS` default: `1000`
 - `MAX_CONNECTIONS_PER_IP` optional, disabled by default (set together with `TRUST_PROXY=true` when behind a reverse proxy like Render)
-- `TRUST_PROXY` default: `false` (when `true`, reads client IP from `X-Forwarded-For`)
+- `TRUST_PROXY` default: `false` (enable only behind a trusted single-hop reverse proxy; reads the rightmost `X-Forwarded-For` entry)
 - `MAX_SUBSCRIBERS_PER_SESSION` default: `50`
 - `TLS_CERT_FILE` optional, requires `TLS_KEY_FILE`
 - `TLS_KEY_FILE` optional, requires `TLS_CERT_FILE`

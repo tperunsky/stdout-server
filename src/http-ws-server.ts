@@ -36,9 +36,13 @@ function resolveClientIp(
   if (trustProxy) {
     const forwarded = req.headers.get("x-forwarded-for");
     if (forwarded) {
-      const first = forwarded.split(",")[0]?.trim();
-      if (first) {
-        return first;
+      const entries = forwarded
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0);
+      const last = entries[entries.length - 1];
+      if (last) {
+        return last;
       }
     }
   }

@@ -260,23 +260,24 @@ describe("stdout-server WebSocket resource limits", () => {
     ws2.close();
   });
 
-  test("uses X-Forwarded-For for per-IP limits when trustProxy is enabled", async () => {
+  test("uses rightmost X-Forwarded-For entry for per-IP limits when trustProxy is enabled", async () => {
     const { server } = createTestServer({ maxConnections: 10, maxConnectionsPerIp: 1, trustProxy: true });
-    const sock1 = await openStalledWs(server.port, "xff-1", "203.0.113.10, 10.0.0.1");
+    const sock1 = await openStalledWs(server.port, "xff-1", "198.51.100.1, 203.0.113.10");
     await Bun.sleep(50);
 
+    // Spoofing a different leftmost IP must not bypass the per-IP limit when the proxy-appended rightmost IP matches.
     const sameIpRejected = await fetch(`http://127.0.0.1:${server.port}/`, {
       headers: {
         upgrade: "websocket",
         connection: "Upgrade",
         "sec-websocket-key": crypto.randomBytes(16).toString("base64"),
         "sec-websocket-version": "13",
-        "x-forwarded-for": "203.0.113.10, 10.0.0.1",
+        "x-forwarded-for": "198.51.100.99, 203.0.113.10",
       },
     });
     expect(sameIpRejected.status).toBe(429);
 
-    const sock2 = await openStalledWs(server.port, "xff-2", "203.0.113.11, 10.0.0.1");
+    const sock2 = await openStalledWs(server.port, "xff-2", "198.51.100.1, 203.0.113.11");
     expect(sock2.destroyed).toBe(false);
 
     sock1.destroy();

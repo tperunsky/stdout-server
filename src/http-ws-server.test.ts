@@ -308,4 +308,16 @@ describe("stdout-server WebSocket resource limits", () => {
     producer.close();
     viewer.close();
   });
+
+  test("still evicts unregistered sockets that send undeliverable or oversized session IDs", async () => {
+    const { wsUrl } = createTestServer({ wsRegistrationTimeoutMs: 120, maxSessionIdLength: 16 });
+    const ws = await openWs(wsUrl);
+    const closed = waitForClose(ws, 2000);
+
+    ws.send(JSON.stringify({ s: "x".repeat(32), m: "ignored" }));
+    ws.send(JSON.stringify({ s: "no-subscribers", m: "ignored" }));
+
+    const ev = await closed;
+    expect(ev.code).toBe(1008);
+  });
 });

@@ -209,10 +209,15 @@ export function startHttpWsServer(config: AppConfig, hub: SessionHub): HttpWsSer
           return;
         }
 
-        hub.markActive(ws);
+        if (Buffer.byteLength(envelope.sessionId, "utf8") > config.maxSessionIdLength) {
+          warn(`Discarded WebSocket payload with oversized session id (max ${config.maxSessionIdLength} bytes)`);
+          return;
+        }
 
         const publishResult = hub.publish(envelope.sessionId, envelope.payload, ws);
-        if (!publishResult.hasSubscribers) {
+        if (publishResult.hasSubscribers) {
+          hub.markActive(ws);
+        } else {
           warn(`Invalid session id supplied: ${envelope.sessionId}`);
         }
       },

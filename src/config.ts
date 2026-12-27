@@ -109,6 +109,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 
   const maxPayloadBytes = parsePositiveInt(env.MAX_PAYLOAD_BYTES, 131072, "MAX_PAYLOAD_BYTES");
+  const wsIdleTimeoutSeconds = parsePositiveInt(env.WS_IDLE_TIMEOUT_SECONDS, 120, "WS_IDLE_TIMEOUT_SECONDS");
+  if (wsIdleTimeoutSeconds > 960) {
+    throw new Error("WS_IDLE_TIMEOUT_SECONDS must not exceed 960 seconds");
+  }
 
   return {
     host: env.HOST?.trim() || "0.0.0.0",
@@ -120,7 +124,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       Math.max(maxPayloadBytes * 2, 262144),
       "WS_BACKPRESSURE_LIMIT_BYTES",
     ),
-    wsIdleTimeoutSeconds: parsePositiveInt(env.WS_IDLE_TIMEOUT_SECONDS, 120, "WS_IDLE_TIMEOUT_SECONDS"),
+    wsIdleTimeoutSeconds,
     wsRegistrationTimeoutMs: parsePositiveInt(
       env.WS_REGISTRATION_TIMEOUT_MS,
       10000,

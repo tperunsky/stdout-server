@@ -214,11 +214,10 @@ export function startHttpWsServer(config: AppConfig, hub: SessionHub): HttpWsSer
           return;
         }
 
+        hub.markActive(ws);
         const publishResult = hub.publish(envelope.sessionId, envelope.payload, ws);
-        if (publishResult.hasSubscribers) {
-          hub.markActive(ws);
-        } else {
-          warn(`Invalid session id supplied: ${envelope.sessionId}`);
+        if (!publishResult.hasSubscribers) {
+          warn(`No subscribers for session id: ${envelope.sessionId}`);
         }
       },
       close(ws) {

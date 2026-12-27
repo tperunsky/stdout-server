@@ -240,8 +240,11 @@ describe("stdout-server WebSocket resource limits", () => {
     ws2.close();
   });
 
-  test("enforces maxConnectionsPerIp and maxConnections on upgrade", async () => {
-    const { server, wsUrl } = createTestServer({ maxConnections: 10, maxConnectionsPerIp: 2 });
+  test.each([
+    ["global connection limit", { maxConnections: 2 }, 503],
+    ["per-IP connection limit", { maxConnections: 10, maxConnectionsPerIp: 2 }, 429],
+  ] as const)("enforces the %s on upgrade", async (_description, limits, status) => {
+    const { server, wsUrl } = createTestServer(limits);
     const ws1 = await openWs(wsUrl);
     const ws2 = await openWs(wsUrl);
     await Bun.sleep(50);
@@ -254,7 +257,7 @@ describe("stdout-server WebSocket resource limits", () => {
         "sec-websocket-version": "13",
       },
     });
-    expect(rejected.status).toBe(429);
+    expect(rejected.status).toBe(status);
 
     ws1.close();
     ws2.close();
@@ -309,13 +312,26 @@ describe("stdout-server WebSocket resource limits", () => {
     viewer.close();
   });
 
-  test("still evicts unregistered sockets that send undeliverable or oversized session IDs", async () => {
+  test("keeps a WebSocket producer connected past the registration timeout without a viewer", async () => {
+    const { wsUrl } = createTestServer({ wsRegistrationTimeoutMs: 120, maxSessionIdLength: 16 });
+    const producer = await openWs(wsUrl);
+
+    producer.send(JSON.stringify({ s: "producer-session", m: "before-viewer" }));
+    await Bun.sleep(250);
+    expect(producer.readyState).toBe(WebSocket.OPEN);
+
+    producer.close();
+  });
+
+  test.each([
+    ["an oversized session ID", JSON.stringify({ s: "x".repeat(17), m: "ignored" })],
+    ["an invalid producer envelope", JSON.stringify({ s: "missing-message" })],
+  ])("still evicts unregistered sockets that send %s", async (_description, message) => {
     const { wsUrl } = createTestServer({ wsRegistrationTimeoutMs: 120, maxSessionIdLength: 16 });
     const ws = await openWs(wsUrl);
     const closed = waitForClose(ws, 2000);
 
-    ws.send(JSON.stringify({ s: "x".repeat(32), m: "ignored" }));
-    ws.send(JSON.stringify({ s: "no-subscribers", m: "ignored" }));
+    ws.send(message);
 
     const ev = await closed;
     expect(ev.code).toBe(1008);

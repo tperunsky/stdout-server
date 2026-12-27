@@ -111,6 +111,23 @@ async function handleHttpIngest(req: Request, hub: SessionHub, maxPayloadBytes: 
   return new Response(null, { status: 204 });
 }
 
+function preflightResponse(): Response {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "POST",
+      "access-control-allow-headers": "content-type",
+      "access-control-max-age": "86400",
+    },
+  });
+}
+
+function withCors(response: Response): Response {
+  response.headers.set("access-control-allow-origin", "*");
+  return response;
+}
+
 export function startHttpWsServer(config: AppConfig, hub: SessionHub): HttpWsServerHandle {
   const server = Bun.serve<SocketData>({
     hostname: config.host,
@@ -151,8 +168,14 @@ export function startHttpWsServer(config: AppConfig, hub: SessionHub): HttpWsSer
         return plainResponse("ok", 200);
       }
 
-      if (req.method === "POST" && config.httpIngestPaths.has(url.pathname)) {
-        return handleHttpIngest(req, hub, config.maxPayloadBytes);
+      if (config.httpIngestPaths.has(url.pathname)) {
+        if (req.method === "OPTIONS") {
+          return preflightResponse();
+        }
+
+        if (req.method === "POST") {
+          return handleHttpIngest(req, hub, config.maxPayloadBytes).then(withCors);
+        }
       }
 
       return plainResponse("Not Found", 404);

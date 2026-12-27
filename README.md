@@ -114,6 +114,18 @@ Outbound message to browser:
 "Hello World"
 ```
 
+The HTTP ingest paths allow cross-origin requests from any origin, so browser code can `POST` to them with `fetch`.
+
+## Checks
+
+```bash
+bun install
+bun run check
+bun test
+```
+
+`bun test` starts the server on a free local port and checks delivery from HTTP and WebSocket producers to a browser client, rejection of invalid and oversized payloads, and CORS.
+
 ## Examples
 
 HTTP ingest:

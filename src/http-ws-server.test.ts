@@ -29,8 +29,9 @@ function createTestServer(overrides: Partial<AppConfig> = {}): {
     wsRegistrationTimeoutMs: 5000,
     maxSessionIdLength: 32,
     maxConnections: 100,
-    maxConnectionsPerIp: 50,
+    maxConnectionsPerIp: undefined,
     maxSubscribersPerSession: 10,
+    trustProxy: false,
     ...overrides,
   };
 
@@ -110,12 +111,13 @@ function makeMaskedWsTextFrame(text: string): Buffer {
   return Buffer.concat([header, mask, masked]);
 }
 
-function openStalledWs(port: number, sessionId: string): Promise<net.Socket> {
+function openStalledWs(port: number, sessionId: string, forwardedFor?: string): Promise<net.Socket> {
   return new Promise((resolve, reject) => {
     const sock = net.createConnection({ host: "127.0.0.1", port }, () => {
       const key = crypto.randomBytes(16).toString("base64");
+      const xff = forwardedFor ? `X-Forwarded-For: ${forwardedFor}\r\n` : "";
       sock.write(
-        `GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+        `GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n${xff}\r\n`,
       );
     });
     let upgraded = false;
@@ -256,6 +258,29 @@ describe("stdout-server WebSocket resource limits", () => {
 
     ws1.close();
     ws2.close();
+  });
+
+  test("uses X-Forwarded-For for per-IP limits when trustProxy is enabled", async () => {
+    const { server } = createTestServer({ maxConnections: 10, maxConnectionsPerIp: 1, trustProxy: true });
+    const sock1 = await openStalledWs(server.port, "xff-1", "203.0.113.10, 10.0.0.1");
+    await Bun.sleep(50);
+
+    const sameIpRejected = await fetch(`http://127.0.0.1:${server.port}/`, {
+      headers: {
+        upgrade: "websocket",
+        connection: "Upgrade",
+        "sec-websocket-key": crypto.randomBytes(16).toString("base64"),
+        "sec-websocket-version": "13",
+        "x-forwarded-for": "203.0.113.10, 10.0.0.1",
+      },
+    });
+    expect(sameIpRejected.status).toBe(429);
+
+    const sock2 = await openStalledWs(server.port, "xff-2", "203.0.113.11, 10.0.0.1");
+    expect(sock2.destroyed).toBe(false);
+
+    sock1.destroy();
+    sock2.destroy();
   });
 
   test("evicts unregistered WebSocket connections after wsRegistrationTimeoutMs", async () => {

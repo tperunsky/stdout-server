@@ -18,8 +18,9 @@ export interface AppConfig {
   wsRegistrationTimeoutMs: number;
   maxSessionIdLength: number;
   maxConnections: number;
-  maxConnectionsPerIp: number;
+  maxConnectionsPerIp?: number;
   maxSubscribersPerSession: number;
+  trustProxy: boolean;
   tls?: TlsConfig;
 }
 
@@ -47,6 +48,28 @@ function parsePositiveInt(raw: string | undefined, fallback: number, name: strin
   }
 
   return value;
+}
+
+function parseOptionalPositiveInt(raw: string | undefined, name: string): number | undefined {
+  if (!raw || raw.trim() === "") {
+    return undefined;
+  }
+
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive integer`);
+  }
+
+  return value;
+}
+
+function parseBoolean(raw: string | undefined, fallback: boolean): boolean {
+  if (!raw || raw.trim() === "") {
+    return fallback;
+  }
+
+  const normalized = raw.trim().toLowerCase();
+  return normalized === "1" || normalized === "true" || normalized === "yes";
 }
 
 function parseHttpIngestPaths(raw: string | undefined): Set<string> {
@@ -105,12 +128,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ),
     maxSessionIdLength: parsePositiveInt(env.MAX_SESSION_ID_LENGTH, 128, "MAX_SESSION_ID_LENGTH"),
     maxConnections: parsePositiveInt(env.MAX_CONNECTIONS, 1000, "MAX_CONNECTIONS"),
-    maxConnectionsPerIp: parsePositiveInt(env.MAX_CONNECTIONS_PER_IP, 100, "MAX_CONNECTIONS_PER_IP"),
+    maxConnectionsPerIp: parseOptionalPositiveInt(env.MAX_CONNECTIONS_PER_IP, "MAX_CONNECTIONS_PER_IP"),
     maxSubscribersPerSession: parsePositiveInt(
       env.MAX_SUBSCRIBERS_PER_SESSION,
       50,
       "MAX_SUBSCRIBERS_PER_SESSION",
     ),
+    trustProxy: parseBoolean(env.TRUST_PROXY, false),
     tls,
   };
 }

@@ -86,7 +86,8 @@ Environment variables:
 - `WS_REGISTRATION_TIMEOUT_MS` default: `10000`
 - `MAX_SESSION_ID_LENGTH` default: `128`
 - `MAX_CONNECTIONS` default: `1000`
-- `MAX_CONNECTIONS_PER_IP` default: `100`
+- `MAX_CONNECTIONS_PER_IP` optional, disabled by default (set together with `TRUST_PROXY=true` when behind a reverse proxy like Render)
+- `TRUST_PROXY` default: `false` (when `true`, reads client IP from `X-Forwarded-For`)
 - `MAX_SUBSCRIBERS_PER_SESSION` default: `50`
 - `TLS_CERT_FILE` optional, requires `TLS_KEY_FILE`
 - `TLS_KEY_FILE` optional, requires `TLS_CERT_FILE`

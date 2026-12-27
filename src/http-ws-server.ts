@@ -28,6 +28,24 @@ function isWebSocketUpgrade(req: Request): boolean {
   return typeof upgrade === "string" && upgrade.toLowerCase() === "websocket";
 }
 
+function resolveClientIp(
+  req: Request,
+  serverContext: { requestIP: (req: Request) => { address: string } | null },
+  trustProxy: boolean,
+): string {
+  if (trustProxy) {
+    const forwarded = req.headers.get("x-forwarded-for");
+    if (forwarded) {
+      const first = forwarded.split(",")[0]?.trim();
+      if (first) {
+        return first;
+      }
+    }
+  }
+
+  return serverContext.requestIP(req)?.address ?? "unknown";
+}
+
 async function readRequestTextWithLimit(req: Request, maxPayloadBytes: number): Promise<string | null> {
   const contentLengthHeader = req.headers.get("content-length");
   if (contentLengthHeader) {
@@ -103,7 +121,7 @@ export function startHttpWsServer(config: AppConfig, hub: SessionHub): HttpWsSer
       const url = new URL(req.url);
 
       if (isWebSocketUpgrade(req)) {
-        const clientIp = serverContext.requestIP(req)?.address ?? "unknown";
+        const clientIp = resolveClientIp(req, serverContext, config.trustProxy);
         const connectionCheck = hub.canAcceptConnection(clientIp);
         if (!connectionCheck.ok) {
           warn(`Rejected WebSocket upgrade (${connectionCheck.reason}) from ${clientIp}`);

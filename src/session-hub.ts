@@ -32,16 +32,20 @@ export interface PublishResult {
   droppedSlowCount: number;
 }
 
-const DEFAULT_LIMITS: Required<SessionHubLimits> = {
+const DEFAULT_LIMITS: Required<Omit<SessionHubLimits, "maxConnectionsPerIp">> & {
+  maxConnectionsPerIp?: number;
+} = {
   maxConnections: 1000,
-  maxConnectionsPerIp: 100,
+  maxConnectionsPerIp: undefined,
   maxSubscribersPerSession: 50,
   maxSessionIdLength: 128,
   backpressureLimitBytes: 262144,
 };
 
 export class SessionHub {
-  private readonly limits: Required<SessionHubLimits>;
+  private readonly limits: Required<Omit<SessionHubLimits, "maxConnectionsPerIp">> & {
+    maxConnectionsPerIp?: number;
+  };
   private readonly sessions = new Map<string, Set<HubSocket>>();
   private readonly allSockets = new Set<HubSocket>();
   private readonly unregisteredSockets = new Set<HubSocket>();
@@ -63,12 +67,14 @@ export class SessionHub {
       };
     }
 
-    const ipSockets = this.connectionsByIp.get(clientIp);
-    if (ipSockets && ipSockets.size >= this.limits.maxConnectionsPerIp) {
-      return {
-        ok: false,
-        reason: "max_connections_per_ip",
-      };
+    if (this.limits.maxConnectionsPerIp !== undefined) {
+      const ipSockets = this.connectionsByIp.get(clientIp);
+      if (ipSockets && ipSockets.size >= this.limits.maxConnectionsPerIp) {
+        return {
+          ok: false,
+          reason: "max_connections_per_ip",
+        };
+      }
     }
 
     return { ok: true };

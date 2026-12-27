@@ -10,6 +10,7 @@ import {
 import { SessionHub, type SocketData } from "./session-hub";
 
 export interface HttpWsServerHandle {
+  port: number;
   stop: () => void;
 }
 
@@ -102,9 +103,18 @@ export function startHttpWsServer(config: AppConfig, hub: SessionHub): HttpWsSer
       const url = new URL(req.url);
 
       if (isWebSocketUpgrade(req)) {
+        const clientIp = serverContext.requestIP(req)?.address ?? "unknown";
+        const connectionCheck = hub.canAcceptConnection(clientIp);
+        if (!connectionCheck.ok) {
+          warn(`Rejected WebSocket upgrade (${connectionCheck.reason}) from ${clientIp}`);
+          const status = connectionCheck.reason === "max_connections_per_ip" ? 429 : 503;
+          return plainResponse("Too many WebSocket connections", status);
+        }
+
         const upgraded = serverContext.upgrade(req, {
           data: {
             connectedAt: Date.now(),
+            clientIp,
           },
         });
 
@@ -126,14 +136,24 @@ export function startHttpWsServer(config: AppConfig, hub: SessionHub): HttpWsSer
       return plainResponse("Not Found", 404);
     },
     websocket: {
+      maxPayloadLength: config.maxPayloadBytes,
+      backpressureLimit: config.wsBackpressureLimitBytes,
+      closeOnBackpressureLimit: true,
+      idleTimeout: config.wsIdleTimeoutSeconds,
       open(ws) {
-        hub.onOpen(ws);
+        const connectionCheck = hub.onOpen(ws);
+        if (!connectionCheck.ok) {
+          warn(`Closed WebSocket connection (${connectionCheck.reason}) from ${ws.data.clientIp}`);
+          ws.close(1013, "Too many connections");
+          return;
+        }
         log("New WebSocket connection opened");
       },
       message(ws, message) {
         const payloadSize = messageByteLength(message);
         if (payloadSize > config.maxPayloadBytes) {
           warn(`Discarded oversized WebSocket payload (${payloadSize} bytes)`);
+          ws.close(1009, "Payload too large");
           return;
         }
 
@@ -149,6 +169,12 @@ export function startHttpWsServer(config: AppConfig, hub: SessionHub): HttpWsSer
             log(`Connection is now registered with session id ${registrationResult.sessionId}`);
           } else if (registrationResult.reason === "already_registered") {
             warn(`Connection is already registered with session id ${registrationResult.sessionId}`);
+          } else if (registrationResult.reason === "session_id_too_long") {
+            warn(`Rejected WebSocket registration with oversized session id (max ${config.maxSessionIdLength} bytes)`);
+            ws.close(1008, "Session ID too long");
+          } else if (registrationResult.reason === "session_full") {
+            warn(`Rejected WebSocket registration for full session ${registrationResult.sessionId}`);
+            ws.close(1008, "Session subscriber limit reached");
           } else {
             warn("WebSocket registration command is missing a session id");
           }
@@ -173,11 +199,22 @@ export function startHttpWsServer(config: AppConfig, hub: SessionHub): HttpWsSer
     },
   });
 
+  const evictionIntervalMs = Math.min(Math.max(Math.floor(config.wsRegistrationTimeoutMs / 2), 50), 5000);
+  const evictionTimer = setInterval(() => {
+    const evicted = hub.evictStaleUnregistered(Date.now(), config.wsRegistrationTimeoutMs);
+    if (evicted > 0) {
+      warn(`Closed ${evicted} unregistered WebSocket connection(s) after registration timeout`);
+    }
+  }, evictionIntervalMs);
+  evictionTimer.unref?.();
+
   const protocolLabel = config.tls ? "HTTPS/WSS" : "HTTP/WS";
   log(`Running ${protocolLabel} server on ${config.host}:${server.port}`);
 
   return {
+    port: server.port ?? config.httpWsPort,
     stop: () => {
+      clearInterval(evictionTimer);
       server.stop(true);
     },
   };

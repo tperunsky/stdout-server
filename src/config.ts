@@ -13,6 +13,13 @@ export interface AppConfig {
   httpWsPort: number;
   httpIngestPaths: Set<string>;
   maxPayloadBytes: number;
+  wsBackpressureLimitBytes: number;
+  wsIdleTimeoutSeconds: number;
+  wsRegistrationTimeoutMs: number;
+  maxSessionIdLength: number;
+  maxConnections: number;
+  maxConnectionsPerIp: number;
+  maxSubscribersPerSession: number;
   tls?: TlsConfig;
 }
 
@@ -29,7 +36,7 @@ function parsePort(raw: string | undefined, fallback: number, name: string): num
   return value;
 }
 
-function parseByteLimit(raw: string | undefined, fallback: number, name: string): number {
+function parsePositiveInt(raw: string | undefined, fallback: number, name: string): number {
   if (!raw || raw.trim() === "") {
     return fallback;
   }
@@ -78,11 +85,32 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     };
   }
 
+  const maxPayloadBytes = parsePositiveInt(env.MAX_PAYLOAD_BYTES, 131072, "MAX_PAYLOAD_BYTES");
+
   return {
     host: env.HOST?.trim() || "0.0.0.0",
     httpWsPort: parsePort(rawPort, 10661, "PORT"),
     httpIngestPaths: parseHttpIngestPaths(env.HTTP_INGEST_PATHS),
-    maxPayloadBytes: parseByteLimit(env.MAX_PAYLOAD_BYTES, 131072, "MAX_PAYLOAD_BYTES"),
+    maxPayloadBytes,
+    wsBackpressureLimitBytes: parsePositiveInt(
+      env.WS_BACKPRESSURE_LIMIT_BYTES,
+      Math.max(maxPayloadBytes * 2, 262144),
+      "WS_BACKPRESSURE_LIMIT_BYTES",
+    ),
+    wsIdleTimeoutSeconds: parsePositiveInt(env.WS_IDLE_TIMEOUT_SECONDS, 120, "WS_IDLE_TIMEOUT_SECONDS"),
+    wsRegistrationTimeoutMs: parsePositiveInt(
+      env.WS_REGISTRATION_TIMEOUT_MS,
+      10000,
+      "WS_REGISTRATION_TIMEOUT_MS",
+    ),
+    maxSessionIdLength: parsePositiveInt(env.MAX_SESSION_ID_LENGTH, 128, "MAX_SESSION_ID_LENGTH"),
+    maxConnections: parsePositiveInt(env.MAX_CONNECTIONS, 1000, "MAX_CONNECTIONS"),
+    maxConnectionsPerIp: parsePositiveInt(env.MAX_CONNECTIONS_PER_IP, 100, "MAX_CONNECTIONS_PER_IP"),
+    maxSubscribersPerSession: parsePositiveInt(
+      env.MAX_SUBSCRIBERS_PER_SESSION,
+      50,
+      "MAX_SUBSCRIBERS_PER_SESSION",
+    ),
     tls,
   };
 }

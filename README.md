@@ -81,6 +81,13 @@ Environment variables:
 - `HTTP_WS_PORT` fallback if `PORT` is unset
 - `HTTP_INGEST_PATHS` default: `/log,/log/`
 - `MAX_PAYLOAD_BYTES` default: `131072`
+- `WS_BACKPRESSURE_LIMIT_BYTES` default: `max(MAX_PAYLOAD_BYTES * 2, 262144)`
+- `WS_IDLE_TIMEOUT_SECONDS` default: `120`
+- `WS_REGISTRATION_TIMEOUT_MS` default: `10000`
+- `MAX_SESSION_ID_LENGTH` default: `128`
+- `MAX_CONNECTIONS` default: `1000`
+- `MAX_CONNECTIONS_PER_IP` default: `100`
+- `MAX_SUBSCRIBERS_PER_SESSION` default: `50`
 - `TLS_CERT_FILE` optional, requires `TLS_KEY_FILE`
 - `TLS_KEY_FILE` optional, requires `TLS_CERT_FILE`
 

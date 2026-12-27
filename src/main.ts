@@ -4,7 +4,13 @@ import { error, log } from "./logger";
 import { SessionHub } from "./session-hub";
 
 const config = loadConfig();
-const hub = new SessionHub();
+const hub = new SessionHub({
+  maxConnections: config.maxConnections,
+  maxConnectionsPerIp: config.maxConnectionsPerIp,
+  maxSubscribersPerSession: config.maxSubscribersPerSession,
+  maxSessionIdLength: config.maxSessionIdLength,
+  backpressureLimitBytes: config.wsBackpressureLimitBytes,
+});
 
 const httpWsServer = startHttpWsServer(config, hub);
 

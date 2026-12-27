@@ -264,4 +264,22 @@ describe("stdout-server WebSocket resource limits", () => {
     const ev = await waitForClose(ws, 2000);
     expect(ev.code).toBe(1008);
   });
+
+  test("keeps active WebSocket producers connected past wsRegistrationTimeoutMs", async () => {
+    const { wsUrl } = createTestServer({ wsRegistrationTimeoutMs: 120 });
+    const viewer = await openWs(wsUrl);
+    viewer.send("StdoutOnline-Register-Session prod-session");
+    const producer = await openWs(wsUrl);
+    await Bun.sleep(30);
+
+    const received = waitForMessage(viewer);
+    producer.send(JSON.stringify({ s: "prod-session", m: "from-ws-producer" }));
+    expect(await received).toBe('"from-ws-producer"');
+
+    await Bun.sleep(250);
+    expect(producer.readyState).toBe(WebSocket.OPEN);
+
+    producer.close();
+    viewer.close();
+  });
 });

@@ -187,6 +187,8 @@ export function startHttpWsServer(config: AppConfig, hub: SessionHub): HttpWsSer
           return;
         }
 
+        hub.markActive(ws);
+
         const publishResult = hub.publish(envelope.sessionId, envelope.payload, ws);
         if (!publishResult.hasSubscribers) {
           warn(`Invalid session id supplied: ${envelope.sessionId}`);

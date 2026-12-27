@@ -142,6 +142,10 @@ export class SessionHub {
     };
   }
 
+  markActive(socket: HubSocket): void {
+    this.unregisteredSockets.delete(socket);
+  }
+
   publish(sessionId: string, payload: unknown, excludedSocket?: HubSocket): PublishResult {
     const recipients = this.sessions.get(sessionId);
     if (!recipients || recipients.size === 0) {
